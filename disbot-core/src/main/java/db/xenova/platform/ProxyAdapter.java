@@ -4,8 +4,6 @@ import java.util.List;
 
 public interface ProxyAdapter {
 
-    void dispatchConsoleCommand(String command);
-
     List<String> getOnlinePlayerNames();
 
     String getPlatformName();
@@ -14,5 +12,7 @@ public interface ProxyAdapter {
 
     void broadcastMessage(String message);
 
-    String getPlayerPrefix(String playerName);
+    default String getPlayerPrefix(String playerName) {
+        return "";
+    }
 }

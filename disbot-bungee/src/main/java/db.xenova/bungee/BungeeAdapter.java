@@ -17,10 +17,6 @@ public class BungeeAdapter implements ProxyAdapter {
         this.startTime = startTime;
     }
 
-    public void dispatchConsoleCommand(String command) {
-        proxy.getPluginManager().dispatchCommand(proxy.getConsole(), command);
-    }
-
     public List<String> getOnlinePlayerNames() {
         return proxy.getPlayers().stream()
                 .map(ProxiedPlayer::getName)
@@ -38,9 +34,5 @@ public class BungeeAdapter implements ProxyAdapter {
     public void broadcastMessage(String message) {
         TextComponent component = new TextComponent(TextComponent.fromLegacy(message));
         proxy.broadcast(component);
-    }
-
-    public String getPlayerPrefix(String playerName) {
-        return "";
     }
 }

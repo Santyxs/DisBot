@@ -18,10 +18,6 @@ public final class VelocityAdapter implements ProxyAdapter {
         this.startTime = startTime;
     }
 
-    public void dispatchConsoleCommand(String command) {
-        proxy.getCommandManager().executeAsync(proxy.getConsoleCommandSource(), command);
-    }
-
     public List<String> getOnlinePlayerNames() {
         return proxy.getAllPlayers().stream()
                 .map(Player::getUsername)
@@ -39,9 +35,5 @@ public final class VelocityAdapter implements ProxyAdapter {
     public void broadcastMessage(String message) {
         Component component = LegacyComponentSerializer.legacySection().deserialize(message);
         proxy.getAllPlayers().forEach(p -> p.sendMessage(component));
-    }
-
-    public String getPlayerPrefix(String playerName) {
-        return "";
     }
 }

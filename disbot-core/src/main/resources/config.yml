@@ -10,7 +10,13 @@ discord-token: "TOKEN-HERE"
 # Bot name (used in the help embed title)
 bot-name: "DisBot"
 
-# Command prefix (used for prefix commands; leave empty to use slash commands only)
+# Enable or disable DisBot commands
+commands:
+  enabled: true
+  prefix: true
+  slash: true
+
+# Command prefix (used when commands.prefix is true)
 command-prefix: "db!"
 
 # Allowed channels (channel IDs); leave empty to allow all channels
@@ -25,7 +31,10 @@ server-channel-id:
   - "YOUR_CHANNEL_ID_HERE"
   - "YOUR_CHANNEL_ID_HERE"
 
-# Message sent when a player joins the server (leave empty to disable)
+# Enable or disable the join embed
+join-embed-enabled: false
+
+# Message sent when a player joins the server
 join-embed-message: "**{username}** has joined the server!"
 
 # Color of the join embed (hexadecimal format, e.g., #57F287)
@@ -34,7 +43,10 @@ join-embed-color: "#57F287"
 # Thumbnail of the join embed (optional, leave empty to not display any)
 join-embed-thumbnail: ""
 
-# Message sent when a player leaves the server (leave empty to disable)
+# Enable or disable the leave embed
+leave-embed-enabled: false
+
+# Message sent when a player leaves the server
 leave-embed-message: "**{username}** has left the server!"
 
 # Color of the leave embed (hexadecimal format, e.g., #ED4245)

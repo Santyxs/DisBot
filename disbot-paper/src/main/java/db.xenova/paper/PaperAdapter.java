@@ -13,10 +13,6 @@ import java.util.List;
 
 public record PaperAdapter(long startTime) implements ProxyAdapter {
 
-    public void dispatchConsoleCommand(String command) {
-        Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command);
-    }
-
     public List<String> getOnlinePlayerNames() {
         return Bukkit.getOnlinePlayers().stream()
                 .map(Player::getName)

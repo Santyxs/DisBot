@@ -59,7 +59,7 @@ public final class CustomCommandLoader {
                 }
 
                 String cmdName       = getString(data, "name", "");
-                List<String> aliases = getStringList(data);
+                List<String> aliases = getStringList(data, "aliases");
                 String desc          = getString(data, "description", "No description");
                 String message       = getString(data, "message", "");
                 String footer        = getString(data, "footer", "");
@@ -68,7 +68,7 @@ public final class CustomCommandLoader {
                 String embedColor    = getString(data, "embed-color", DEFAULT_COLOR);
                 boolean embed        = getBoolean(data, "embed");
                 boolean ephemeral    = getBoolean(data, "ephemeral");
-                int cooldown         = getInt(data);
+                int cooldown         = getInt(data, "cooldown");
 
                 if (cmdName.isBlank()) {
                     logger.warning("Command without 'name' ignored: " + file.getName());
@@ -94,23 +94,39 @@ public final class CustomCommandLoader {
         logger.info("Total commands loaded: " + manager.size());
     }
 
-    private static String getString(Map<String, Object> map, String key, String fallback) {
+    public static String getString(Map<String, Object> map, String key, String fallback) {
+        if (map == null) return fallback;
         Object val = map.get(key);
         return (val instanceof String s) ? s : fallback;
     }
 
-    private static boolean getBoolean(Map<String, Object> map, String key) {
+    public static boolean getBoolean(Map<String, Object> map, String key) {
+        if (map == null) return false;
         Object val = map.get(key);
         return (val instanceof Boolean b) ? b : false;
     }
 
-    private static int getInt(Map<String, Object> map) {
-        Object val = map.get("cooldown");
+    public static boolean getNestedBoolean(Map<String, Object> map, String section, String key, boolean fallback) {
+        if (map == null) return fallback;
+        Object sectionVal = map.get(section);
+        if (sectionVal instanceof Map<?, ?> subMap) {
+            Object val = subMap.get(key);
+            if (val instanceof Boolean b) {
+                return b;
+            }
+        }
+        return fallback;
+    }
+
+    public static int getInt(Map<String, Object> map, String key) {
+        if (map == null) return 0;
+        Object val = map.get(key);
         return (val instanceof Integer i) ? i : 0;
     }
 
-    private static List<String> getStringList(Map<String, Object> map) {
-        Object val = map.get("aliases");
+    public static List<String> getStringList(Map<String, Object> map, String key) {
+        if (map == null) return List.of();
+        Object val = map.get(key);
         if (val instanceof List<?> list) {
             return list.stream()
                     .filter(e -> e instanceof String)

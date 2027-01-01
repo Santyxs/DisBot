@@ -68,7 +68,7 @@ public final class MessageResolver {
         return url.startsWith("http://") || url.startsWith("https://");
     }
 
-    static Color parseColor(String hex) {
+    public static Color parseColor(String hex) {
         try {
             return Color.decode(hex);
         } catch (NumberFormatException e) {

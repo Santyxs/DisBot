@@ -12,15 +12,18 @@ public final class ChatBridgeListener extends ListenerAdapter {
     private final ProxyAdapter proxy;
     private final Logger logger;
     private final String discordToMinecraftFormat;
+    private final String commandPrefix;
 
     public ChatBridgeListener(List<String> bridgeChannels,
                               ProxyAdapter proxy,
                               Logger logger,
-                              String discordToMinecraftFormat) {
+                              String discordToMinecraftFormat,
+                              String commandPrefix) {
         this.bridgeChannels           = bridgeChannels;
         this.proxy                    = proxy;
         this.logger                   = logger;
         this.discordToMinecraftFormat = discordToMinecraftFormat;
+        this.commandPrefix            = commandPrefix == null ? "" : commandPrefix.toLowerCase();
     }
 
     public void onMessageReceived(MessageReceivedEvent event) {
@@ -30,7 +33,7 @@ public final class ChatBridgeListener extends ListenerAdapter {
 
         String raw = event.getMessage().getContentRaw().trim();
 
-        if (raw.startsWith("db!") || raw.startsWith("/")) return;
+        if ((!commandPrefix.isEmpty() && raw.toLowerCase().startsWith(commandPrefix)) || raw.startsWith("/")) return;
 
         if (raw.isBlank()) return;
 
