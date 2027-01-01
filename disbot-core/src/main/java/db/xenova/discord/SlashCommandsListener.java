@@ -61,39 +61,41 @@ public final class SlashCommandsListener extends ListenerAdapter {
     public void onSlashCommandInteraction(SlashCommandInteractionEvent event) {
         String cmdName = event.getName().toLowerCase();
 
+        boolean isStatus = cmdName.equals("status");
+        Optional<CustomCommand> found = isStatus ? Optional.empty() : commandManager.find(cmdName);
+
+        if (!isStatus && found.isEmpty()) {
+            // Ignore slash commands not owned by DisBot so other bots sharing the same token can handle them.
+            return;
+        }
+
         if (!allowedChannels.isEmpty() && !allowedChannels.contains(event.getChannelId())) {
             event.reply("❌ This command is not allowed in this channel.").setEphemeral(true).queue();
             return;
         }
 
-        if (cmdName.equals("status")) {
+        if (isStatus) {
             event.reply("✅ " + botName + " is online.").queue();
             return;
         }
 
-        Optional<CustomCommand> found = commandManager.find(cmdName);
+        CustomCommand cmd = found.get();
 
-        if (found.isPresent()) {
-            CustomCommand cmd = found.get();
-
-            long remaining = commandManager.checkAndApplyCooldown(event.getUser().getId(), cmd);
-            if (remaining > 0) {
-                event.reply("⏳ Please wait " + (remaining / 1000 + 1) + "s before using this command again.")
-                        .setEphemeral(true).queue();
-                return;
-            }
-
-            ReplyCallbackAction reply;
-            if (cmd.embed()) {
-                reply = event.replyEmbeds(MessageResolver.buildEmbed(cmd, proxy).build());
-            } else {
-                reply = event.reply(MessageResolver.resolveVariables(cmd.message(), proxy));
-            }
-
-            reply.setEphemeral(cmd.ephemeral()).queue();
-            logger.fine("Slash /" + cmdName + " by " + event.getUser().getName());
-        } else {
-            event.reply("❌ Unknown command: `/" + cmdName + "`").setEphemeral(true).queue();
+        long remaining = commandManager.checkAndApplyCooldown(event.getUser().getId(), cmd);
+        if (remaining > 0) {
+            event.reply("⏳ Please wait " + (remaining / 1000 + 1) + "s before using this command again.")
+                    .setEphemeral(true).queue();
+            return;
         }
+
+        ReplyCallbackAction reply;
+        if (cmd.embed()) {
+            reply = event.replyEmbeds(MessageResolver.buildEmbed(cmd, proxy).build());
+        } else {
+            reply = event.reply(MessageResolver.resolveVariables(cmd.message(), proxy));
+        }
+
+        reply.setEphemeral(cmd.ephemeral()).queue();
+        logger.fine("Slash /" + cmdName + " by " + event.getUser().getName());
     }
 }
