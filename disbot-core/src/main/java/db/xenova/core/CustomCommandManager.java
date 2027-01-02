@@ -50,17 +50,20 @@ public final class CustomCommandManager {
         if (cmd.cooldown() <= 0) return 0;
 
         String key = userId + ":" + cmd.name();
-        long now = System.currentTimeMillis();
 
         evictExpired();
 
-        long expiresAt = cooldowns.getOrDefault(key, 0L);
-        long remaining = expiresAt - now;
-
-        if (remaining > 0) return remaining;
-
-        cooldowns.put(key, now + cmd.cooldown() * 1000L);
-        return 0;
+        long[] remaining = {0L};
+        // compute() is atomic per key: only one concurrent call can start the cooldown.
+        cooldowns.compute(key, (k, expiresAt) -> {
+            long now = System.currentTimeMillis();
+            if (expiresAt != null && expiresAt > now) {
+                remaining[0] = expiresAt - now;
+                return expiresAt;
+            }
+            return now + cmd.cooldown() * 1000L;
+        });
+        return remaining[0];
     }
 
     private void evictExpired() {
