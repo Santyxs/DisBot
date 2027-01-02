@@ -37,6 +37,8 @@ public final class ChatBridgeListener extends ListenerAdapter {
 
         if (raw.isBlank()) return;
 
+        // Shows @name, #channel and :emoji: instead of raw IDs such as <@123>.
+        String content  = event.getMessage().getContentDisplay().trim();
         String username = event.getAuthor().getName();
 
         String role = "";
@@ -49,31 +51,26 @@ public final class ChatBridgeListener extends ListenerAdapter {
 
         String formatted = discordToMinecraftFormat
                 .replace("{username}", username)
-                .replace("{message}", raw)
+                .replace("{message}", content)
                 .replace("{role}", role);
 
         formatted = translateColorCodes(formatted);
 
         proxy.broadcastMessage(formatted);
-        logger.fine("[Discord → MC] " + username + " (" + role + "): " + raw);
+        logger.fine("[Discord → MC] " + username + " (" + role + "): " + content);
     }
 
     private static String translateColorCodes(String text) {
         StringBuilder sb = new StringBuilder(text.length());
         char[] chars = text.toCharArray();
-        for (int i = 0; i < chars.length - 1; i++) {
-            if (chars[i] == '&' && "0123456789AaBbCcDdEeFfKkLlMmNnOoRr".indexOf(chars[i + 1]) != -1) {
+        for (int i = 0; i < chars.length; i++) {
+            if (chars[i] == '&' && i + 1 < chars.length
+                    && "0123456789AaBbCcDdEeFfKkLlMmNnOoRr".indexOf(chars[i + 1]) != -1) {
                 sb.append('§');
                 sb.append(chars[i + 1]);
                 i++;
             } else {
                 sb.append(chars[i]);
-            }
-        }
-        if (!text.isEmpty()) {
-            char last = chars[chars.length - 1];
-            if (chars.length < 2 || chars[chars.length - 2] != '&') {
-                sb.append(last);
             }
         }
         return sb.toString();

@@ -115,9 +115,9 @@ public final class DisBotCore {
                 : mcToDiscordFormat;
 
         String formatted = format
-                .replace("{username}", playerName)
-                .replace("{message}", message)
-                .replace("{luckperms_prefix}", prefix);
+                .replace("{luckperms_prefix}", prefix)
+                .replace("{username}", MessageResolver.escapeMarkdown(playerName))
+                .replace("{message}", MessageResolver.escapeMarkdown(message));
 
         formatted = formatted.replaceAll("§[0-9a-fk-orA-FK-OR]", "");
 
@@ -125,7 +125,8 @@ public final class DisBotCore {
         for (String channelId : bridgeChannels) {
             TextChannel channel = jda.getTextChannelById(channelId);
             if (channel != null) {
-                channel.sendMessage(finalFormatted).queue(
+                // No pings from Minecraft: @everyone, @here, roles or users.
+                channel.sendMessage(finalFormatted).setAllowedMentions(Collections.emptyList()).queue(
                         ok  -> logger.fine("[MC→Discord] " + finalFormatted),
                         err -> logger.warning("[MC→Discord] Error en canal " + channelId + ": " + err.getMessage())
                 );
@@ -150,7 +151,7 @@ public final class DisBotCore {
         if (!enabled || message.isBlank()) return;
         if (bridgeChannels.isEmpty()) return;
 
-        String description = message.replace("{username}", playerName);
+        String description = message.replace("{username}", MessageResolver.escapeMarkdown(playerName));
 
         EmbedBuilder embed = new EmbedBuilder()
                 .setDescription(description)

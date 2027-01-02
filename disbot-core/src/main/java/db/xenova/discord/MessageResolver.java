@@ -9,6 +9,8 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public final class MessageResolver {
 
@@ -49,6 +51,24 @@ public final class MessageResolver {
                 .replace("{date}", date)
                 .replace("{time}", time)
                 .replace("{uptime}", uptime);
+    }
+
+    private static final Pattern URL = Pattern.compile("https?://[^\\s<>\\[\\]*`|]+");
+    private static final Pattern INLINE_MARKDOWN = Pattern.compile("[\\\\*_~`|\\[\\]]");
+    private static final Pattern LINE_START_MARKDOWN = Pattern.compile("^(\\s*)(#{1,3} |-# |[-+] |>)");
+
+    // Escapes text written by players. URLs are left as they are so links keep working.
+    public static String escapeMarkdown(String text) {
+        StringBuilder result = new StringBuilder();
+        Matcher url = URL.matcher(text);
+        int last = 0;
+        while (url.find()) {
+            result.append(INLINE_MARKDOWN.matcher(text.substring(last, url.start())).replaceAll("\\\\$0"));
+            result.append(url.group());
+            last = url.end();
+        }
+        result.append(INLINE_MARKDOWN.matcher(text.substring(last)).replaceAll("\\\\$0"));
+        return LINE_START_MARKDOWN.matcher(result).replaceFirst("$1\\\\$2");
     }
 
     private static String formatUptime(long millis) {
