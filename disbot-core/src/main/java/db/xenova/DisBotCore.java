@@ -53,6 +53,7 @@ public final class DisBotCore {
     private boolean commandsEnabled              = true;
     private boolean prefixCommandsEnabled        = true;
     private boolean slashCommandsEnabled         = true;
+    private boolean slashCleanupEnabled          = false;
 
     private volatile boolean joinEmbedEnabled    = false;
     private volatile String joinEmbedMessage     = "**{username}** se ha unido al servidor.";
@@ -71,6 +72,7 @@ public final class DisBotCore {
             boolean commandsEnabled,
             boolean prefixCommandsEnabled,
             boolean slashCommandsEnabled,
+            boolean slashCleanupEnabled,
             List<String> allowedChannels,
             List<String> bridgeChannels,
             String discordToMcFormat,
@@ -292,6 +294,7 @@ public final class DisBotCore {
         boolean cmdEnabled           = CustomCommandLoader.getNestedBoolean(config, "commands", "enabled", true);
         boolean prefixEnabled        = cmdEnabled && CustomCommandLoader.getNestedBoolean(config, "commands", "prefix", true);
         boolean slashEnabled         = cmdEnabled && CustomCommandLoader.getNestedBoolean(config, "commands", "slash", true);
+        boolean cleanupEnabled       = CustomCommandLoader.getNestedBoolean(config, "commands", "cleanup", false);
         if (prefixEnabled && prefix.isBlank()) {
             logger.warning("commands.prefix is true, but 'command-prefix' is empty. Disabling prefix commands.");
             prefixEnabled = false;
@@ -311,7 +314,7 @@ public final class DisBotCore {
 
         return new LoadedConfig(
                 token, prefix, botName,
-                cmdEnabled, prefixEnabled, slashEnabled,
+                cmdEnabled, prefixEnabled, slashEnabled, cleanupEnabled,
                 allowedChannels, srvChannels,
                 discordToMcFormat, mcToDcFormat,
                 joinEnabled, joinMessage, joinColor, joinThumbnail,
@@ -323,6 +326,7 @@ public final class DisBotCore {
         commandsEnabled       = cfg.commandsEnabled();
         prefixCommandsEnabled = cfg.prefixCommandsEnabled();
         slashCommandsEnabled  = cfg.slashCommandsEnabled();
+        slashCleanupEnabled   = cfg.slashCleanupEnabled();
         bridgeChannels        = cfg.bridgeChannels();
         mcToDiscordFormat     = cfg.mcToDiscordFormat();
         joinEmbedEnabled      = cfg.joinEmbedEnabled();
@@ -399,15 +403,20 @@ public final class DisBotCore {
     }
 
     private void syncSlashCommands(Runnable onDone) {
+        final boolean cleanup = slashCleanupEnabled;
+
+        // Slash disabled and no cleanup: leave Discord and the state file untouched.
+        if (!slashCommandsEnabled && !cleanup) {
+            if (onDone != null) onDone.run();
+            return;
+        }
+
         final List<SlashCommandData> desired = (slashCommandsEnabled && slashListener != null)
                 ? slashListener.buildSlashCommandData()
                 : List.of();
         final Map<String, String> tracked = loadTrackedSlashCommands();
 
         if (desired.isEmpty() && tracked.isEmpty()) {
-            if (!slashCommandsEnabled && !new File(dataFolder, SLASH_STATE_FILE).exists()) {
-                logger.info("No tracked slash command state file found; leaving existing global Discord commands untouched for safety.");
-            }
             if (onDone != null) onDone.run();
             return;
         }
@@ -459,11 +468,15 @@ public final class DisBotCore {
             for (Map.Entry<String, String> entry : tracked.entrySet()) {
                 String trackedName = entry.getKey();
                 String trackedId = entry.getValue();
-                if (!desiredNames.contains(trackedName)) {
-                    Command existing = existingById.get(trackedId);
-                    if (existing != null && existing.getName().equalsIgnoreCase(trackedName)) {
-                        toDelete.add(existing);
-                    }
+                if (desiredNames.contains(trackedName)) continue;
+
+                Command existing = existingById.get(trackedId);
+                if (existing == null || !existing.getName().equalsIgnoreCase(trackedName)) continue;
+
+                if (cleanup) {
+                    toDelete.add(existing);
+                } else {
+                    nextTracked.put(trackedName, trackedId); // keep it for a future cleanup
                 }
             }
 

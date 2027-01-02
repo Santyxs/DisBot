@@ -15,6 +15,9 @@ commands:
   enabled: true
   prefix: true
   slash: true
+  # Delete from Discord the slash commands registered by DisBot that are no longer used.
+  # Do not enable it if this Discord application is shared with another bot.
+  cleanup: false
 
 # Command prefix (used when commands.prefix is true)
 command-prefix: "db!"
