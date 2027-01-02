@@ -267,21 +267,39 @@ public final class DisBotCore {
 
     // ─── Reload ───────────────────────────────────────────────────────────────
 
-    @FunctionalInterface
-    public interface ReloadCallback {
-        void reload(Runnable onDone);
+    public enum ReloadResult {
+        SUCCESS("Reload complete."),
+        CONFIG_ERROR("Reload failed: could not read config.yml. The previous configuration is still active."),
+        SYNC_FAILED("Configuration reloaded, but slash command sync failed. Check the console."),
+        NOT_CONNECTED("Cannot reload: Discord is not connected.");
+
+        private final String message;
+
+        ReloadResult(String message) {
+            this.message = message;
+        }
+
+        public String message() {
+            return message;
+        }
     }
 
-    public synchronized void reload(Runnable onDone) {
+    @FunctionalInterface
+    public interface ReloadCallback {
+        void reload(Consumer<ReloadResult> onDone);
+    }
+
+    public synchronized void reload(Consumer<ReloadResult> onDone) {
         if (jda == null) {
-            logger.warning("Cannot reload: Discord is not connected yet.");
+            logger.warning("Cannot reload: Discord is not connected.");
+            onDone.accept(ReloadResult.NOT_CONNECTED);
             return;
         }
 
         LoadedConfig cfg = loadConfig();
         if (cfg == null) {
             logger.warning("Reload aborted: keeping previous configuration.");
-            if (onDone != null) onDone.run();
+            onDone.accept(ReloadResult.CONFIG_ERROR);
             return;
         }
 
@@ -304,7 +322,7 @@ public final class DisBotCore {
 
         logCommandStatus(cfg.prefix());
 
-        syncSlashCommands(onDone);
+        syncSlashCommands(ok -> onDone.accept(ok ? ReloadResult.SUCCESS : ReloadResult.SYNC_FAILED));
     }
 
     // ─── Helpers ─────────────────────────────────────────────────────
@@ -317,6 +335,10 @@ public final class DisBotCore {
         Map<String, Object> config;
         try (var in = new java.io.FileInputStream(configFile)) {
             config = yaml.load(in);
+            if (config == null) {
+                logger.severe("config.yml is empty.");
+                return null;
+            }
         } catch (Exception e) {
             logger.log(Level.SEVERE, "Error reading config.yml", e);
             return null;
@@ -436,12 +458,12 @@ public final class DisBotCore {
         }
     }
 
-    private void syncSlashCommands(Runnable onDone) {
+    private void syncSlashCommands(Consumer<Boolean> onDone) {
         final boolean cleanup = slashCleanupEnabled;
 
         // Slash disabled and no cleanup: leave Discord and the state file untouched.
         if (!slashCommandsEnabled && !cleanup) {
-            if (onDone != null) onDone.run();
+            if (onDone != null) onDone.accept(true);
             return;
         }
 
@@ -451,7 +473,7 @@ public final class DisBotCore {
         final Map<String, String> tracked = loadTrackedSlashCommands();
 
         if (desired.isEmpty() && tracked.isEmpty()) {
-            if (onDone != null) onDone.run();
+            if (onDone != null) onDone.accept(true);
             return;
         }
 
@@ -526,7 +548,7 @@ public final class DisBotCore {
                             + (conflicts > 0 ? ", skipped conflicts: " + conflicts : "")
                             + ").");
                 }
-                if (onDone != null) onDone.run();
+                if (onDone != null) onDone.accept(true);
                 return;
             }
 
@@ -546,7 +568,7 @@ public final class DisBotCore {
                             + (skippedConflicts > 0 ? ", skipped conflicts: " + skippedConflicts : "")
                             + (failed.get() > 0 ? ", failed: " + failed.get() : "")
                             + ".");
-                    if (onDone != null) onDone.run();
+                    if (onDone != null) onDone.accept(failed.get() == 0);
                 }
             };
 
@@ -590,7 +612,7 @@ public final class DisBotCore {
         }, err -> {
             logger.warning("Could not retrieve existing global Discord commands; skipping sync to avoid overwriting: "
                     + err.getMessage());
-            if (onDone != null) onDone.run();
+            if (onDone != null) onDone.accept(false);
         });
     }
 

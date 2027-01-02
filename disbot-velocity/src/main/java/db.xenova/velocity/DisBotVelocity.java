@@ -61,8 +61,8 @@ public final class DisBotVelocity {
                                 sender.sendMessage(Component.text("Usage: /disbot reload"));
                                 return;
                             }
-                            reloadCallback.reload(() ->
-                                    sender.sendMessage(Component.text("Reload complete."))
+                            reloadCallback.reload(result ->
+                                    sender.sendMessage(Component.text(result.message()))
                             );
                         }
                 )

@@ -29,8 +29,8 @@ public final class DisBotBungee extends Plugin implements Listener {
                             sender.sendMessage(new TextComponent("Usage: /disbot reload"));
                             return;
                         }
-                        reloadCallback.reload(() ->
-                                sender.sendMessage(new TextComponent("Reload complete."))
+                        reloadCallback.reload(result ->
+                                sender.sendMessage(new TextComponent(result.message()))
                         );
                     }
                 })

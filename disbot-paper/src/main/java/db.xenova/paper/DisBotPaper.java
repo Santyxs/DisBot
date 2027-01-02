@@ -36,8 +36,8 @@ public final class DisBotPaper extends JavaPlugin implements Listener {
                     sender.sendMessage(Component.text("Usage: /disbot reload"));
                     return true;
                 }
-                reloadCallback.reload(() -> adapter.runOnMainThread(() ->
-                        sender.sendMessage(Component.text("Reload complete."))
+                reloadCallback.reload(result -> adapter.runOnMainThread(() ->
+                        sender.sendMessage(Component.text(result.message()))
                 ));
                 return true;
             };
