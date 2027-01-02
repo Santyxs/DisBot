@@ -3,12 +3,14 @@ package db.xenova.velocity;
 import com.google.inject.Inject;
 import com.velocitypowered.api.command.CommandSource;
 import com.velocitypowered.api.command.SimpleCommand;
+import com.velocitypowered.api.event.PostOrder;
 import com.velocitypowered.api.event.Subscribe;
 import com.velocitypowered.api.event.connection.DisconnectEvent;
 import com.velocitypowered.api.event.connection.PostLoginEvent;
 import com.velocitypowered.api.event.player.PlayerChatEvent;
 import com.velocitypowered.api.event.proxy.ProxyInitializeEvent;
 import com.velocitypowered.api.event.proxy.ProxyShutdownEvent;
+import com.velocitypowered.api.plugin.Dependency;
 import com.velocitypowered.api.plugin.Plugin;
 import com.velocitypowered.api.plugin.annotation.DataDirectory;
 import com.velocitypowered.api.proxy.ProxyServer;
@@ -22,7 +24,8 @@ import java.util.logging.Logger;
         id = "disbot",
         name = "DisBot",
         version = "0.1",
-        authors = {"xenova"}
+        authors = {"xenova"},
+        dependencies = {@Dependency(id = "luckperms", optional = true)}
 )
 @SuppressWarnings("unused")
 public final class DisBotVelocity {
@@ -50,6 +53,10 @@ public final class DisBotVelocity {
                         (SimpleCommand) invocation -> {
                             CommandSource sender = invocation.source();
                             String[] args = invocation.arguments();
+                            if (!sender.hasPermission("disbot.reload")) {
+                                sender.sendMessage(Component.text("You don't have permission to use this command."));
+                                return;
+                            }
                             if (args.length == 0 || !args[0].equalsIgnoreCase("reload")) {
                                 sender.sendMessage(Component.text("Usage: /disbot reload"));
                                 return;
@@ -67,12 +74,12 @@ public final class DisBotVelocity {
         if (core != null) core.stop();
     }
 
-    @Subscribe
+    @Subscribe(order = PostOrder.LAST)
     public void onPlayerChat(PlayerChatEvent event) {
-        if (core == null) return;
+        if (core == null || !event.getResult().isAllowed()) return;
 
         String playerName = event.getPlayer().getUsername();
-        String message    = event.getMessage();
+        String message    = event.getResult().getMessage().orElse(event.getMessage());
         String prefix     = core.getProxy().getPlayerPrefix(playerName);
 
         core.sendToDiscord(playerName, message, prefix);

@@ -4,9 +4,16 @@ description: Discord bot plugin for Paper
 authors:
   - Santysx
 api-version: 1.21
+softdepend: [LuckPerms]
 main: db.xenova.paper.DisBotPaper
 
 commands:
   disbot:
     description: "Main command for DisBot"
     usage: "/disbot reload"
+    permission: disbot.reload
+
+permissions:
+  disbot.reload:
+    description: "Allows reloading DisBot"
+    default: op

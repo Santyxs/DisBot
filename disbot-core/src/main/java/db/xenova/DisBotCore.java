@@ -41,7 +41,9 @@ public final class DisBotCore {
     private final ProxyAdapter proxy;
     private final Object stateFileLock = new Object();
 
-    private volatile JDA jda;
+    private volatile JDA jda;               // only set once the connection is ready
+    private JDA client;                     // set as soon as it is built, so stop() can close it
+    private boolean stopped;
     private CustomCommandLoader loader;
     private ChatBridgeListener chatBridgeListener;
     private PrefixCommandsListener prefixListener;
@@ -105,10 +107,17 @@ public final class DisBotCore {
         if (jda == null) return;
         if (bridgeChannels.isEmpty()) return;
 
-        String formatted = mcToDiscordFormat
+        // Prefixes usually carry & color codes, which Discord would show as text.
+        String prefix = luckpermsPrefix.replaceAll("(?i)[§&](#[0-9a-f]{6}|[0-9a-fk-orx])", "").trim();
+        // Without a prefix, drop its trailing space so Markdown such as ** still works.
+        String format = prefix.isEmpty()
+                ? mcToDiscordFormat.replace("{luckperms_prefix} ", "")
+                : mcToDiscordFormat;
+
+        String formatted = format
                 .replace("{username}", playerName)
                 .replace("{message}", message)
-                .replace("{luckperms_prefix}", luckpermsPrefix);
+                .replace("{luckperms_prefix}", prefix);
 
         formatted = formatted.replaceAll("§[0-9a-fk-orA-FK-OR]", "");
 
@@ -194,39 +203,64 @@ public final class DisBotCore {
         applyRuntimeState(cfg);
 
         // ── Connection JDA ──────────────────────────────────────────────────────
+        JDABuilder builder = JDABuilder.createDefault(cfg.token())
+                .enableIntents(GatewayIntent.GUILD_MESSAGES, GatewayIntent.MESSAGE_CONTENT);
+
+        if (chatBridgeListener != null) {
+            builder.addEventListeners(chatBridgeListener);
+        }
+        if (prefixListener != null) {
+            builder.addEventListeners(prefixListener);
+        }
+        if (slashListener != null) {
+            builder.addEventListeners(slashListener);
+        }
+
+        // Connect off the server thread so startup is not delayed.
+        Thread connector = new Thread(() -> connect(builder, cfg.prefix()), "DisBot-Connect");
+        connector.setDaemon(true);
+        connector.start();
+    }
+
+    private void connect(JDABuilder builder, String prefix) {
         try {
-            JDABuilder builder = JDABuilder.createDefault(cfg.token())
-                    .enableIntents(GatewayIntent.GUILD_MESSAGES, GatewayIntent.MESSAGE_CONTENT);
-
-            if (chatBridgeListener != null) {
-                builder.addEventListeners(chatBridgeListener);
-            }
-            if (prefixListener != null) {
-                builder.addEventListeners(prefixListener);
-            }
-            if (slashListener != null) {
-                builder.addEventListeners(slashListener);
+            JDA built;
+            synchronized (this) {
+                if (stopped) return;
+                built = builder.build();
+                client = built;
             }
 
-            jda = builder.build().awaitReady();
+            built.awaitReady();
 
-            logger.info("Connected to Discord as: " + jda.getSelfUser().getAsTag());
-            syncSlashCommands(null);
-
-            logCommandStatus(cfg.prefix());
-
+            synchronized (this) {
+                if (stopped) return;
+                jda = built;
+                logger.info("Connected to Discord as: " + jda.getSelfUser().getAsTag());
+                syncSlashCommands(null);
+                logCommandStatus(prefix);
+            }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             logger.log(Level.SEVERE, "Discord connection interrupted.", e);
         } catch (Exception e) {
+            synchronized (this) {
+                if (stopped) return; // shutting down while connecting is expected
+            }
             logger.log(Level.SEVERE, "Error connecting to Discord.", e);
         }
     }
 
     public void stop() {
-        if (jda != null) {
+        JDA toClose;
+        synchronized (this) {
+            stopped = true;
+            toClose = client;
+            jda = null;
+        }
+        if (toClose != null) {
             logger.info("Closing Discord connection...");
-            jda.shutdown();
+            toClose.shutdown();
         }
         logger.info("Plugin stopped.");
     }
@@ -240,7 +274,7 @@ public final class DisBotCore {
 
     public synchronized void reload(Runnable onDone) {
         if (jda == null) {
-            logger.warning("Cannot reload: plugin is not fully started.");
+            logger.warning("Cannot reload: Discord is not connected yet.");
             return;
         }
 

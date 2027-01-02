@@ -8,6 +8,7 @@ import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
@@ -22,17 +23,22 @@ public final class DisBotPaper extends JavaPlugin implements Listener {
 
     public void onEnable() {
         long startTime = System.currentTimeMillis();
-        core = new DisBotCore(getDataFolder(), getLogger(), new PaperAdapter(startTime));
+        PaperAdapter adapter = new PaperAdapter(this, startTime);
+        core = new DisBotCore(getDataFolder(), getLogger(), adapter);
 
         core.start(reloadCallback -> {
             CommandExecutor executor = (CommandSender sender, Command cmd, String label, String[] args) -> {
+                if (!sender.hasPermission("disbot.reload")) {
+                    sender.sendMessage(Component.text("You don't have permission to use this command."));
+                    return true;
+                }
                 if (args.length == 0 || !args[0].equalsIgnoreCase("reload")) {
                     sender.sendMessage(Component.text("Usage: /disbot reload"));
                     return true;
                 }
-                reloadCallback.reload(() ->
+                reloadCallback.reload(() -> adapter.runOnMainThread(() ->
                         sender.sendMessage(Component.text("Reload complete."))
-                );
+                ));
                 return true;
             };
             Objects.requireNonNull(getCommand("disbot")).setExecutor(executor);
@@ -46,7 +52,7 @@ public final class DisBotPaper extends JavaPlugin implements Listener {
         if (core != null) core.stop();
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onChat(AsyncChatEvent event) {
         if (core == null) return;
 
