@@ -69,6 +69,7 @@ public final class PrefixCommandsListener extends ListenerAdapter {
         } else {
             event.getMessage()
                     .reply("❌ Unknown command: `" + argument + "`.")
+                    .setAllowedMentions(Collections.emptyList()) // user text must not ping anyone
                     .queue();
         }
     }
