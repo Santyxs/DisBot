@@ -194,9 +194,11 @@ public final class DisBotCore {
         // ── Connection JDA ──────────────────────────────────────────────────────
         try {
             JDABuilder builder = JDABuilder.createDefault(cfg.token())
-                    .enableIntents(GatewayIntent.GUILD_MESSAGES, GatewayIntent.MESSAGE_CONTENT)
-                    .addEventListeners(chatBridgeListener);
+                    .enableIntents(GatewayIntent.GUILD_MESSAGES, GatewayIntent.MESSAGE_CONTENT);
 
+            if (chatBridgeListener != null) {
+                builder.addEventListeners(chatBridgeListener);
+            }
             if (prefixListener != null) {
                 builder.addEventListeners(prefixListener);
             }
@@ -260,9 +262,9 @@ public final class DisBotCore {
 
         applyRuntimeState(cfg);
 
-        jda.addEventListener(chatBridgeListener);
-        if (prefixListener != null) jda.addEventListener(prefixListener);
-        if (slashListener != null)  jda.addEventListener(slashListener);
+        if (chatBridgeListener != null) jda.addEventListener(chatBridgeListener);
+        if (prefixListener != null)     jda.addEventListener(prefixListener);
+        if (slashListener != null)      jda.addEventListener(slashListener);
 
         logCommandStatus(cfg.prefix());
 
@@ -332,10 +334,13 @@ public final class DisBotCore {
         leaveEmbedColor       = cfg.leaveEmbedColor();
         leaveEmbedThumbnail   = cfg.leaveEmbedThumbnail();
 
-        List<String> chatListenChannels = bridgeChannels.isEmpty() ? cfg.allowedChannels() : bridgeChannels;
-        chatBridgeListener = new ChatBridgeListener(
-                chatListenChannels, proxy, logger, cfg.discordToMcFormat(), prefixCommandsEnabled ? cfg.prefix() : ""
-        );
+        if (bridgeChannels.isEmpty()) {
+            chatBridgeListener = null;
+        } else {
+            chatBridgeListener = new ChatBridgeListener(
+                    bridgeChannels, proxy, logger, cfg.discordToMcFormat(), prefixCommandsEnabled ? cfg.prefix() : ""
+            );
+        }
 
         prefixListener = null;
         slashListener = null;
@@ -375,7 +380,7 @@ public final class DisBotCore {
         }
 
         if (cfg.bridgeChannels().isEmpty()) {
-            logger.warning("No bridge channels set (server-channel-id). Chat bridge MC→Discord disabled.");
+            logger.warning("No bridge channels set (server-channel-id). Chat bridge MC↔Discord disabled.");
         } else {
             logger.info("Bridge channels: " + cfg.bridgeChannels());
         }
