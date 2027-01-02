@@ -206,8 +206,9 @@ public final class DisBotCore {
         applyRuntimeState(cfg);
 
         // ── Connection JDA ──────────────────────────────────────────────────────
-        JDABuilder builder = JDABuilder.createDefault(cfg.token())
-                .enableIntents(GatewayIntent.GUILD_MESSAGES, GatewayIntent.MESSAGE_CONTENT);
+        // Low memory profile: no member or extra caches, and only the events DisBot reads.
+        JDABuilder builder = JDABuilder.createLight(cfg.token(),
+                GatewayIntent.GUILD_MESSAGES, GatewayIntent.DIRECT_MESSAGES, GatewayIntent.MESSAGE_CONTENT);
 
         if (chatBridgeListener != null) {
             builder.addEventListeners(chatBridgeListener);
