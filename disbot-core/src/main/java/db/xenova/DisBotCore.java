@@ -422,18 +422,32 @@ public final class DisBotCore {
             Set<String> desiredNames = new HashSet<>();
             Map<String, String> nextTracked = Collections.synchronizedMap(new LinkedHashMap<>());
             int unchanged = 0;
+            int conflicts = 0;
 
             for (SlashCommandData data : desired) {
                 String name = data.getName().toLowerCase();
                 desiredNames.add(name);
                 Command existing = existingByName.get(name);
-                if (existing != null
-                        && existing.getDescription().equals(data.getDescription())
-                        && existing.getOptions().isEmpty()) {
-                    nextTracked.put(name, existing.getId());
-                    unchanged++;
-                } else {
+                String trackedId = tracked.get(name);
+
+                if (existing == null) {
+                    // Does not exist in Discord yet — safe to create and take ownership.
                     toUpsert.add(data);
+                } else if (trackedId != null && trackedId.equals(existing.getId())) {
+                    // Confirmed ownership by exact Discord command ID.
+                    if (existing.getDescription().equals(data.getDescription())
+                            && existing.getOptions().isEmpty()) {
+                        nextTracked.put(name, existing.getId());
+                        unchanged++;
+                    } else {
+                        toUpsert.add(data);
+                    }
+                } else {
+                    // Exists in Discord with an unmanaged/different ID — do not adopt or overwrite.
+                    conflicts++;
+                    logger.warning("Skipping slash command '/" + data.getName()
+                            + "' (id: " + existing.getId()
+                            + "): a global command with that name already exists and is not managed by DisBot.");
                 }
             }
 
@@ -456,13 +470,16 @@ public final class DisBotCore {
                 if (desired.isEmpty()) {
                     logger.info("No previously tracked DisBot slash commands remain on Discord.");
                 } else {
-                    logger.info("Slash commands up to date (unchanged: " + unchanged + ").");
+                    logger.info("Slash commands up to date (unchanged: " + unchanged
+                            + (conflicts > 0 ? ", skipped conflicts: " + conflicts : "")
+                            + ").");
                 }
                 if (onDone != null) onDone.run();
                 return;
             }
 
             final int skipped = unchanged;
+            final int skippedConflicts = conflicts;
             AtomicInteger remaining = new AtomicInteger(totalOps);
             AtomicInteger synced = new AtomicInteger();
             AtomicInteger deleted = new AtomicInteger();
@@ -474,6 +491,7 @@ public final class DisBotCore {
                     logger.info("Slash commands synced: " + synced.get()
                             + ", deleted: " + deleted.get()
                             + ", unchanged: " + skipped
+                            + (skippedConflicts > 0 ? ", skipped conflicts: " + skippedConflicts : "")
                             + (failed.get() > 0 ? ", failed: " + failed.get() : "")
                             + ".");
                     if (onDone != null) onDone.run();
