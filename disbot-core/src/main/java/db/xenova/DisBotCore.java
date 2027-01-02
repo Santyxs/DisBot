@@ -10,6 +10,7 @@ import db.xenova.platform.ProxyAdapter;
 import net.dv8tion.jda.api.EmbedBuilder;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.JDABuilder;
+import net.dv8tion.jda.api.entities.Message;
 import net.dv8tion.jda.api.entities.channel.concrete.TextChannel;
 import net.dv8tion.jda.api.interactions.commands.Command;
 import net.dv8tion.jda.api.interactions.commands.build.SlashCommandData;
@@ -21,6 +22,7 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -125,8 +127,8 @@ public final class DisBotCore {
         for (String channelId : bridgeChannels) {
             TextChannel channel = jda.getTextChannelById(channelId);
             if (channel != null) {
-                // No pings from Minecraft: @everyone, @here, roles or users.
-                channel.sendMessage(finalFormatted).setAllowedMentions(Collections.emptyList()).queue(
+                // From Minecraft only users can be pinged, never @everyone, @here or roles.
+                channel.sendMessage(finalFormatted).setAllowedMentions(EnumSet.of(Message.MentionType.USER)).queue(
                         ok  -> logger.fine("[MC→Discord] " + finalFormatted),
                         err -> logger.warning("[MC→Discord] Error en canal " + channelId + ": " + err.getMessage())
                 );
