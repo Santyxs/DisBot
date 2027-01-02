@@ -5,6 +5,8 @@ import net.dv8tion.jda.api.events.message.MessageReceivedEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
 import java.util.List;
 import java.util.logging.Logger;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public final class ChatBridgeListener extends ListenerAdapter {
 
@@ -49,15 +51,25 @@ public final class ChatBridgeListener extends ListenerAdapter {
                     .orElse("");
         }
 
-        String formatted = discordToMinecraftFormat
-                .replace("{username}", username)
-                .replace("{message}", content)
-                .replace("{role}", role);
-
-        formatted = translateColorCodes(formatted);
+        String formatted = format(discordToMinecraftFormat, username, content, role);
 
         proxy.broadcastMessage(formatted);
         logger.fine("[Discord → MC] " + username + " (" + role + "): " + content);
+    }
+
+    private static final Pattern PLACEHOLDER = Pattern.compile("\\{(username|message|role)}");
+
+    // Color codes are translated only in the template, before user text is inserted.
+    private static String format(String template, String username, String message, String role) {
+        return PLACEHOLDER.matcher(translateColorCodes(template)).replaceAll(match -> {
+            String value = switch (match.group(1)) {
+                case "username" -> username;
+                case "message"  -> message;
+                default         -> role;
+            };
+            // Without the section sign, users cannot inject colors or formatting.
+            return Matcher.quoteReplacement(value.replace("§", ""));
+        });
     }
 
     private static String translateColorCodes(String text) {

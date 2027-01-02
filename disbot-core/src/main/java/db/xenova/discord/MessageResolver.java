@@ -55,7 +55,7 @@ public final class MessageResolver {
 
     private static final Pattern URL = Pattern.compile("https?://[^\\s<>\\[\\]*`|]+");
     private static final Pattern INLINE_MARKDOWN = Pattern.compile("[\\\\*_~`|\\[\\]]");
-    private static final Pattern LINE_START_MARKDOWN = Pattern.compile("^(\\s*)(#{1,3} |-# |[-+] |>)");
+    private static final Pattern LINE_START_MARKDOWN = Pattern.compile("^([ \\t]*)(#{1,3} |-# |[-+] |>)", Pattern.MULTILINE);
 
     // Escapes text written by players. URLs are left as they are so links keep working.
     public static String escapeMarkdown(String text) {
@@ -68,7 +68,7 @@ public final class MessageResolver {
             last = url.end();
         }
         result.append(INLINE_MARKDOWN.matcher(text.substring(last)).replaceAll("\\\\$0"));
-        return LINE_START_MARKDOWN.matcher(result).replaceFirst("$1\\\\$2");
+        return LINE_START_MARKDOWN.matcher(result).replaceAll("$1\\\\$2");
     }
 
     private static String formatUptime(long millis) {
