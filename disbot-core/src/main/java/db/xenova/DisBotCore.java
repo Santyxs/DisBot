@@ -28,13 +28,17 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.stream.Stream;
 
 public final class DisBotCore {
+
+    public static final String RELOAD_PERMISSION = "disbot.reload";
 
     private static final String SLASH_STATE_FILE = "registered-slash-commands.yml";
 
@@ -46,28 +50,12 @@ public final class DisBotCore {
     private volatile JDA jda;               // only set once the connection is ready
     private JDA client;                     // set as soon as it is built, so stop() can close it
     private boolean stopped;
-    private CustomCommandLoader loader;
     private ChatBridgeListener chatBridgeListener;
     private PrefixCommandsListener prefixListener;
     private SlashCommandsListener slashListener;
     private String activeToken = "";
 
-    private volatile List<String> bridgeChannels = List.of();
-    private volatile String mcToDiscordFormat    = "**{luckperms_prefix} {username}:** {message}";
-    private boolean commandsEnabled              = true;
-    private boolean prefixCommandsEnabled        = true;
-    private boolean slashCommandsEnabled         = true;
-    private boolean slashCleanupEnabled          = false;
-
-    private volatile boolean joinEmbedEnabled    = false;
-    private volatile String joinEmbedMessage     = "**{username}** se ha unido al servidor.";
-    private volatile String joinEmbedColor       = "#57F287";
-    private volatile String joinEmbedThumbnail   = "";
-
-    private volatile boolean leaveEmbedEnabled   = false;
-    private volatile String leaveEmbedMessage    = "**{username}** ha salido del servidor.";
-    private volatile String leaveEmbedColor      = "#ED4245";
-    private volatile String leaveEmbedThumbnail  = "";
+    private volatile LoadedConfig config;   // active configuration, set before jda
 
     private record LoadedConfig(
             String token,
@@ -107,14 +95,14 @@ public final class DisBotCore {
 
     public void sendToDiscord(String playerName, String message, String luckpermsPrefix) {
         if (jda == null) return;
-        if (bridgeChannels.isEmpty()) return;
+        String template = config.mcToDiscordFormat();
 
         // Prefixes usually carry & color codes, which Discord would show as text.
         String prefix = luckpermsPrefix.replaceAll("(?i)[§&](#[0-9a-f]{6}|[0-9a-fk-orx])", "").trim();
         // Without a prefix, drop its trailing space so Markdown such as ** still works.
         String format = prefix.isEmpty()
-                ? mcToDiscordFormat.replace("{luckperms_prefix} ", "")
-                : mcToDiscordFormat;
+                ? template.replace("{luckperms_prefix} ", "")
+                : template;
 
         String formatted = format
                 .replace("{luckperms_prefix}", prefix)
@@ -124,14 +112,19 @@ public final class DisBotCore {
         formatted = formatted.replaceAll("§[0-9a-fk-orA-FK-OR]", "");
 
         final String finalFormatted = formatted;
-        for (String channelId : bridgeChannels) {
-            TextChannel channel = jda.getTextChannelById(channelId);
-            if (channel != null) {
+        forEachBridgeChannel(channel ->
                 // From Minecraft only users can be pinged, never @everyone, @here or roles.
                 channel.sendMessage(finalFormatted).setAllowedMentions(EnumSet.of(Message.MentionType.USER)).queue(
                         ok  -> logger.fine("[MC→Discord] " + finalFormatted),
-                        err -> logger.warning("[MC→Discord] Error en canal " + channelId + ": " + err.getMessage())
-                );
+                        err -> logger.warning("[MC→Discord] Error en canal " + channel.getId() + ": " + err.getMessage())
+                ));
+    }
+
+    private void forEachBridgeChannel(Consumer<TextChannel> action) {
+        for (String channelId : config.bridgeChannels()) {
+            TextChannel channel = jda.getTextChannelById(channelId);
+            if (channel != null) {
+                action.accept(channel);
             } else {
                 logger.warning("[MC→Discord] Canal no encontrado: " + channelId);
             }
@@ -141,17 +134,19 @@ public final class DisBotCore {
     // ─── Join / Leave embeds MC → Discord ─────────────────────────────────────
 
     public void sendJoinEmbed(String playerName) {
-        sendStatusEmbed(joinEmbedEnabled, joinEmbedMessage, joinEmbedColor, joinEmbedThumbnail, playerName, "Join");
+        if (jda == null) return;
+        LoadedConfig cfg = config;
+        sendStatusEmbed(cfg.joinEmbedEnabled(), cfg.joinEmbedMessage(), cfg.joinEmbedColor(), cfg.joinEmbedThumbnail(), playerName, "Join");
     }
 
     public void sendLeaveEmbed(String playerName) {
-        sendStatusEmbed(leaveEmbedEnabled, leaveEmbedMessage, leaveEmbedColor, leaveEmbedThumbnail, playerName, "Leave");
+        if (jda == null) return;
+        LoadedConfig cfg = config;
+        sendStatusEmbed(cfg.leaveEmbedEnabled(), cfg.leaveEmbedMessage(), cfg.leaveEmbedColor(), cfg.leaveEmbedThumbnail(), playerName, "Leave");
     }
 
     private void sendStatusEmbed(boolean enabled, String message, String hexColor, String thumbnail, String playerName, String logLabel) {
-        if (jda == null) return;
         if (!enabled || message.isBlank()) return;
-        if (bridgeChannels.isEmpty()) return;
 
         String description = message.replace("{username}", MessageResolver.escapeMarkdown(playerName));
 
@@ -163,27 +158,19 @@ public final class DisBotCore {
             embed.setThumbnail(thumbnail);
         }
 
-        for (String channelId : bridgeChannels) {
-            TextChannel channel = jda.getTextChannelById(channelId);
-            if (channel != null) {
+        forEachBridgeChannel(channel ->
                 channel.sendMessageEmbeds(embed.build()).queue(
                         ok  -> logger.fine("[MC→Discord] " + logLabel + " embed: " + playerName),
                         err -> logger.warning("[MC→Discord] Error enviando " + logLabel + " embed: " + err.getMessage())
-                );
-            } else {
-                logger.warning("[MC→Discord] Canal no encontrado: " + channelId);
-            }
-        }
+                ));
     }
 
     // ─── Life Cycle ────────────────────────────────────────────────────────
 
-    public void start(Consumer<ReloadCallback> registerCommand) {
+    public void start() {
         logger.info("╔══════════════════════════╗");
         logger.info("║  DisBot - Starting ...   ║");
         logger.info("╚══════════════════════════╝");
-
-        registerCommand.accept(this::reload);
 
         if (!dataFolder.exists() && !dataFolder.mkdirs()) {
             logger.severe("Could not create data folder: " + dataFolder.getAbsolutePath());
@@ -210,15 +197,7 @@ public final class DisBotCore {
         JDABuilder builder = JDABuilder.createLight(cfg.token(),
                 GatewayIntent.GUILD_MESSAGES, GatewayIntent.DIRECT_MESSAGES, GatewayIntent.MESSAGE_CONTENT);
 
-        if (chatBridgeListener != null) {
-            builder.addEventListeners(chatBridgeListener);
-        }
-        if (prefixListener != null) {
-            builder.addEventListeners(prefixListener);
-        }
-        if (slashListener != null) {
-            builder.addEventListeners(slashListener);
-        }
+        builder.addEventListeners(activeListeners());
 
         // Connect off the server thread so startup is not delayed.
         Thread connector = new Thread(() -> connect(builder, cfg.prefix()), "DisBot-Connect");
@@ -271,7 +250,7 @@ public final class DisBotCore {
 
     // ─── Reload ───────────────────────────────────────────────────────────────
 
-    public enum ReloadResult {
+    private enum ReloadResult {
         SUCCESS("Reload complete."),
         CONFIG_ERROR("Reload failed: could not read config.yml. The previous configuration is still active."),
         SYNC_FAILED("Configuration reloaded, but slash command sync failed. Check the console."),
@@ -283,17 +262,23 @@ public final class DisBotCore {
             this.message = message;
         }
 
-        public String message() {
+        String message() {
             return message;
         }
     }
 
-    @FunctionalInterface
-    public interface ReloadCallback {
-        void reload(Consumer<ReloadResult> onDone);
+    // Handles /disbot on every platform; "reply" may be called from a JDA thread.
+    public void handleCommand(String[] args, boolean allowed, Consumer<String> reply) {
+        if (!allowed) {
+            reply.accept("You don't have permission to use this command.");
+        } else if (args.length == 0 || !args[0].equalsIgnoreCase("reload")) {
+            reply.accept("Usage: /disbot reload");
+        } else {
+            reload(result -> reply.accept(result.message()));
+        }
     }
 
-    public synchronized void reload(Consumer<ReloadResult> onDone) {
+    private synchronized void reload(Consumer<ReloadResult> onDone) {
         if (jda == null) {
             logger.warning("Cannot reload: Discord is not connected.");
             onDone.accept(ReloadResult.NOT_CONNECTED);
@@ -314,15 +299,11 @@ public final class DisBotCore {
         logConfigSummary(cfg);
 
         // Detach previous listeners before swapping state
-        if (chatBridgeListener != null) jda.removeEventListener(chatBridgeListener);
-        if (prefixListener != null)     jda.removeEventListener(prefixListener);
-        if (slashListener != null)      jda.removeEventListener(slashListener);
+        jda.removeEventListener(activeListeners());
 
         applyRuntimeState(cfg);
 
-        if (chatBridgeListener != null) jda.addEventListener(chatBridgeListener);
-        if (prefixListener != null)     jda.addEventListener(prefixListener);
-        if (slashListener != null)      jda.addEventListener(slashListener);
+        jda.addEventListener(activeListeners());
 
         logCommandStatus(cfg.prefix());
 
@@ -330,6 +311,12 @@ public final class DisBotCore {
     }
 
     // ─── Helpers ─────────────────────────────────────────────────────
+
+    private Object[] activeListeners() {
+        return Stream.of(chatBridgeListener, prefixListener, slashListener)
+                .filter(Objects::nonNull)
+                .toArray();
+    }
 
     private LoadedConfig loadConfig() {
         File configFile = new File(dataFolder, "config.yml");
@@ -383,52 +370,38 @@ public final class DisBotCore {
     }
 
     private void applyRuntimeState(LoadedConfig cfg) {
-        commandsEnabled       = cfg.commandsEnabled();
-        prefixCommandsEnabled = cfg.prefixCommandsEnabled();
-        slashCommandsEnabled  = cfg.slashCommandsEnabled();
-        slashCleanupEnabled   = cfg.slashCleanupEnabled();
-        bridgeChannels        = cfg.bridgeChannels();
-        mcToDiscordFormat     = cfg.mcToDiscordFormat();
-        joinEmbedEnabled      = cfg.joinEmbedEnabled();
-        joinEmbedMessage      = cfg.joinEmbedMessage();
-        joinEmbedColor        = cfg.joinEmbedColor();
-        joinEmbedThumbnail    = cfg.joinEmbedThumbnail();
-        leaveEmbedEnabled     = cfg.leaveEmbedEnabled();
-        leaveEmbedMessage     = cfg.leaveEmbedMessage();
-        leaveEmbedColor       = cfg.leaveEmbedColor();
-        leaveEmbedThumbnail   = cfg.leaveEmbedThumbnail();
+        config = cfg;
 
-        if (bridgeChannels.isEmpty()) {
+        if (cfg.bridgeChannels().isEmpty()) {
             chatBridgeListener = null;
         } else {
             chatBridgeListener = new ChatBridgeListener(
-                    bridgeChannels, proxy, logger, cfg.discordToMcFormat(), prefixCommandsEnabled ? cfg.prefix() : ""
+                    cfg.bridgeChannels(), proxy, logger, cfg.discordToMcFormat(), cfg.prefixCommandsEnabled() ? cfg.prefix() : ""
             );
         }
 
         prefixListener = null;
         slashListener = null;
 
-        if (prefixCommandsEnabled || slashCommandsEnabled) {
+        if (cfg.prefixCommandsEnabled() || cfg.slashCommandsEnabled()) {
             CustomCommandManager commandManager = new CustomCommandManager();
             File commandsFolder = new File(dataFolder, "commands");
             copyDefaultCommandsIfMissing(commandsFolder);
-            loader = new CustomCommandLoader(commandsFolder, commandManager, logger);
+            CustomCommandLoader loader = new CustomCommandLoader(commandsFolder, commandManager, logger);
             loader.loadAll();
 
-            if (prefixCommandsEnabled) {
+            if (cfg.prefixCommandsEnabled()) {
                 prefixListener = new PrefixCommandsListener(
                         cfg.prefix(), cfg.botName(), cfg.allowedChannels(), commandManager, proxy, logger
                 );
             }
-            if (slashCommandsEnabled) {
+            if (cfg.slashCommandsEnabled()) {
                 slashListener = new SlashCommandsListener(
                         cfg.botName(), cfg.allowedChannels(), commandManager, proxy, logger
                 );
             }
         } else {
-            loader = null;
-            if (!commandsEnabled) {
+            if (!cfg.commandsEnabled()) {
                 logger.info("Commands disabled (commands.enabled: false).");
             } else {
                 logger.info("Commands disabled (commands.prefix: false, commands.slash: false).");
@@ -451,11 +424,11 @@ public final class DisBotCore {
     }
 
     private void logCommandStatus(String prefix) {
-        if (prefixCommandsEnabled && slashCommandsEnabled) {
+        if (config.prefixCommandsEnabled() && config.slashCommandsEnabled()) {
             logger.info("✔ DisBot active. Prefix: " + prefix + " | Slash: enabled");
-        } else if (prefixCommandsEnabled) {
+        } else if (config.prefixCommandsEnabled()) {
             logger.info("✔ DisBot active. Prefix: " + prefix + " | Slash: disabled");
-        } else if (slashCommandsEnabled) {
+        } else if (config.slashCommandsEnabled()) {
             logger.info("✔ DisBot active. Prefix: disabled | Slash: enabled");
         } else {
             logger.info("✔ DisBot active (commands disabled).");
@@ -463,15 +436,15 @@ public final class DisBotCore {
     }
 
     private void syncSlashCommands(Consumer<Boolean> onDone) {
-        final boolean cleanup = slashCleanupEnabled;
+        final boolean cleanup = config.slashCleanupEnabled();
 
         // Slash disabled and no cleanup: leave Discord and the state file untouched.
-        if (!slashCommandsEnabled && !cleanup) {
+        if (!config.slashCommandsEnabled() && !cleanup) {
             if (onDone != null) onDone.accept(true);
             return;
         }
 
-        final List<SlashCommandData> desired = (slashCommandsEnabled && slashListener != null)
+        final List<SlashCommandData> desired = (config.slashCommandsEnabled() && slashListener != null)
                 ? slashListener.buildSlashCommandData()
                 : List.of();
         final Map<String, String> tracked = loadTrackedSlashCommands();

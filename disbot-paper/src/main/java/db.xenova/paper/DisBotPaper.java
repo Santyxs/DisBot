@@ -4,9 +4,6 @@ import db.xenova.DisBotCore;
 import io.papermc.paper.event.player.AsyncChatEvent;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
-import org.bukkit.command.Command;
-import org.bukkit.command.CommandExecutor;
-import org.bukkit.command.CommandSender;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -26,23 +23,12 @@ public final class DisBotPaper extends JavaPlugin implements Listener {
         PaperAdapter adapter = new PaperAdapter(this, startTime);
         core = new DisBotCore(getDataFolder(), getLogger(), adapter);
 
-        core.start(reloadCallback -> {
-            CommandExecutor executor = (CommandSender sender, Command cmd, String label, String[] args) -> {
-                if (!sender.hasPermission("disbot.reload")) {
-                    sender.sendMessage(Component.text("You don't have permission to use this command."));
-                    return true;
-                }
-                if (args.length == 0 || !args[0].equalsIgnoreCase("reload")) {
-                    sender.sendMessage(Component.text("Usage: /disbot reload"));
-                    return true;
-                }
-                reloadCallback.reload(result -> adapter.runOnMainThread(() ->
-                        sender.sendMessage(Component.text(result.message()))
-                ));
-                return true;
-            };
-            Objects.requireNonNull(getCommand("disbot")).setExecutor(executor);
+        Objects.requireNonNull(getCommand("disbot")).setExecutor((sender, cmd, label, args) -> {
+            core.handleCommand(args, sender.hasPermission(DisBotCore.RELOAD_PERMISSION),
+                    text -> adapter.runOnMainThread(() -> sender.sendMessage(Component.text(text))));
+            return true;
         });
+        core.start();
 
         getServer().getPluginManager().registerEvents(this, this);
     }

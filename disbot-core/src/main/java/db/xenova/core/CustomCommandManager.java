@@ -43,7 +43,7 @@ public final class CustomCommandManager {
     }
 
     public int size() {
-        return (int) commands.values().stream().distinct().count();
+        return getAll().size();
     }
 
     public long checkAndApplyCooldown(String userId, CustomCommand cmd) {

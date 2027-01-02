@@ -31,7 +31,7 @@ public final class ChatBridgeListener extends ListenerAdapter {
     public void onMessageReceived(MessageReceivedEvent event) {
         if (event.getAuthor().isBot()) return;
 
-        if (bridgeChannels.isEmpty() || !bridgeChannels.contains(event.getChannel().getId())) return;
+        if (!bridgeChannels.contains(event.getChannel().getId())) return;
 
         String raw = event.getMessage().getContentRaw().trim();
 

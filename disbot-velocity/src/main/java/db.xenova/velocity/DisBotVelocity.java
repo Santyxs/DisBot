@@ -47,26 +47,15 @@ public final class DisBotVelocity {
         long startTime = System.currentTimeMillis();
         core = new DisBotCore(dataDirectory.toFile(), logger, new VelocityAdapter(proxy, startTime));
 
-        core.start(reloadCallback ->
-                proxy.getCommandManager().register(
-                        proxy.getCommandManager().metaBuilder("disbot").build(),
-                        (SimpleCommand) invocation -> {
-                            CommandSource sender = invocation.source();
-                            String[] args = invocation.arguments();
-                            if (!sender.hasPermission("disbot.reload")) {
-                                sender.sendMessage(Component.text("You don't have permission to use this command."));
-                                return;
-                            }
-                            if (args.length == 0 || !args[0].equalsIgnoreCase("reload")) {
-                                sender.sendMessage(Component.text("Usage: /disbot reload"));
-                                return;
-                            }
-                            reloadCallback.reload(result ->
-                                    sender.sendMessage(Component.text(result.message()))
-                            );
-                        }
-                )
+        proxy.getCommandManager().register(
+                proxy.getCommandManager().metaBuilder("disbot").build(),
+                (SimpleCommand) invocation -> {
+                    CommandSource sender = invocation.source();
+                    core.handleCommand(invocation.arguments(), sender.hasPermission(DisBotCore.RELOAD_PERMISSION),
+                            text -> sender.sendMessage(Component.text(text)));
+                }
         );
+        core.start();
     }
 
     @Subscribe

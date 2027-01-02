@@ -36,6 +36,14 @@ public final class MessageResolver {
         return embed;
     }
 
+    static String onlineMessage(String botName) {
+        return "✅ " + botName + " is online.";
+    }
+
+    static String cooldownMessage(long remainingMillis) {
+        return "⏳ Please wait " + (remainingMillis / 1000 + 1) + "s before using this command again.";
+    }
+
     public static String resolveVariables(String text, ProxyAdapter proxy) {
         List<String> players = proxy.getOnlinePlayerNames();
 

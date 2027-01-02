@@ -21,20 +21,14 @@ public final class DisBotBungee extends Plugin implements Listener {
         long startTime = System.currentTimeMillis();
         core = new DisBotCore(getDataFolder(), getLogger(), new BungeeAdapter(getProxy(), startTime));
 
-        core.start(reloadCallback ->
-                getProxy().getPluginManager().registerCommand(this, new Command("disbot", "disbot.reload") {
-                    @Override
-                    public void execute(net.md_5.bungee.api.CommandSender sender, String[] args) {
-                        if (args.length == 0 || !args[0].equalsIgnoreCase("reload")) {
-                            sender.sendMessage(new TextComponent("Usage: /disbot reload"));
-                            return;
-                        }
-                        reloadCallback.reload(result ->
-                                sender.sendMessage(new TextComponent(result.message()))
-                        );
-                    }
-                })
-        );
+        getProxy().getPluginManager().registerCommand(this, new Command("disbot", DisBotCore.RELOAD_PERMISSION) {
+            @Override
+            public void execute(net.md_5.bungee.api.CommandSender sender, String[] args) {
+                core.handleCommand(args, sender.hasPermission(DisBotCore.RELOAD_PERMISSION),
+                        text -> sender.sendMessage(new TextComponent(text)));
+            }
+        });
+        core.start();
 
         getProxy().getPluginManager().registerListener(this, this);
     }

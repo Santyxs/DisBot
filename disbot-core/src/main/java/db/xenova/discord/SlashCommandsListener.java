@@ -75,7 +75,7 @@ public final class SlashCommandsListener extends ListenerAdapter {
         }
 
         if (isStatus) {
-            event.reply("✅ " + botName + " is online.").queue();
+            event.reply(MessageResolver.onlineMessage(botName)).queue();
             return;
         }
 
@@ -83,7 +83,7 @@ public final class SlashCommandsListener extends ListenerAdapter {
 
         long remaining = commandManager.checkAndApplyCooldown(event.getUser().getId(), cmd);
         if (remaining > 0) {
-            event.reply("⏳ Please wait " + (remaining / 1000 + 1) + "s before using this command again.")
+            event.reply(MessageResolver.cooldownMessage(remaining))
                     .setEphemeral(true).queue();
             return;
         }

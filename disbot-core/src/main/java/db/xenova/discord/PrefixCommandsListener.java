@@ -43,7 +43,7 @@ public final class PrefixCommandsListener extends ListenerAdapter {
         String argument = raw.substring(prefix.length()).trim().toLowerCase();
 
         if (argument.isEmpty() || argument.equals("status")) {
-            event.getMessage().reply("✅ " + botName + " is online.").queue();
+            event.getMessage().reply(MessageResolver.onlineMessage(botName)).queue();
             return;
         }
 
@@ -55,7 +55,7 @@ public final class PrefixCommandsListener extends ListenerAdapter {
             long remaining = commandManager.checkAndApplyCooldown(event.getAuthor().getId(), cmd);
             if (remaining > 0) {
                 event.getMessage()
-                        .reply("⏳ Please wait " + (remaining / 1000 + 1) + "s before using this command again.")
+                        .reply(MessageResolver.cooldownMessage(remaining))
                         .queue();
                 return;
             }
